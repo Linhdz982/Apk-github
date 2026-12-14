@@ -72,20 +72,8 @@ class OverlayService : Service() {
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         guess = TextView(this).apply { setTextColor(0xFFFFEB3B.toInt()); textSize = 13f; setPadding(dp(8), 0, 0, 0) }
         row2.addView(Button(this).apply {
-            text = "Đoán vui"; textSize = 12f
-            setOnClickListener {
-                val n = history.size
-                val g: String
-                val how: String
-                if (n >= 3 && history[n - 1] == history[n - 2] && history[n - 2] == history[n - 3]) {
-                    g = if (history[n - 1] == 'T') "TÀI" else "XỈU"; how = "theo bệt"
-                } else if (n >= 1) {
-                    g = if (history[n - 1] == 'T') "XỈU" else "TÀI"; how = "theo 1-1"
-                } else {
-                    g = if (kotlin.random.Random.nextBoolean()) "TÀI" else "XỈU"; how = "ngẫu nhiên"
-                }
-                guess.text = "Gợi ý ($how): $g\n(Chỉ để vui, vẫn 50/50)"
-            }
+            text = "Làm mới"; textSize = 12f
+            setOnClickListener { refresh() }
         })
         row2.addView(guess)
         panel.addView(row2)
@@ -124,7 +112,22 @@ class OverlayService : Service() {
     private fun add(c: Char) { history.add(c); if (history.size > 500) history.removeAt(0); save() }
     private fun save() { prefs.edit().putString("h", history.joinToString("")).apply() }
 
+    private fun updateGuess() {
+        val n = history.size
+        val g: String
+        val how: String
+        if (n >= 3 && history[n - 1] == history[n - 2] && history[n - 2] == history[n - 3]) {
+            g = if (history[n - 1] == 'T') "TÀI" else "XỈU"; how = "theo bệt"
+        } else if (n >= 1) {
+            g = if (history[n - 1] == 'T') "XỈU" else "TÀI"; how = "theo 1-1"
+        } else {
+            g = if (kotlin.random.Random.nextBoolean()) "TÀI" else "XỈU"; how = "ngẫu nhiên"
+        }
+        guess.text = "Gợi ý phiên tới ($how): $g\n(Chỉ để vui, vẫn 50/50)"
+    }
+
     private fun refresh() {
+        updateGuess()
         val t = history.count { it == 'T' }; val x = history.count { it == 'X' }
         var streak = 0
         if (history.isNotEmpty()) {
