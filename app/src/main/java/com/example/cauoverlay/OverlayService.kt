@@ -135,10 +135,32 @@ class OverlayService : Service() {
         bubble.text = if (history.isEmpty()) "Cầu" else "$lastName\n×$streak"
         val recent = history.takeLast(20).joinToString(" ")
         val total = (t + x).coerceAtLeast(1)
+        var maxT = 0; var maxX = 0; var run = 0; var flips = 0
+        for (i in history.indices) {
+            run = if (i > 0 && history[i] == history[i - 1]) run + 1 else 1
+            if (history[i] == 'T') maxT = maxOf(maxT, run) else maxX = maxOf(maxX, run)
+            if (i > 0 && history[i] != history[i - 1]) flips++
+        }
+        val flipPct = if (history.size > 1) flips * 100 / (history.size - 1) else 0
+        val last10 = history.takeLast(10)
+        val t10 = last10.count { it == 'T' }
+        val n = history.size
+        val dev = if (n >= 10) Math.abs(t - n / 2.0) / (Math.sqrt(n.toDouble()) / 2.0) else 0.0
+        val verdict = when {
+            n < 10 -> "Chưa đủ dữ liệu (cần >= 10 phiên)"
+            dev < 2.0 -> "Lệch Tài/Xỉu nằm trong mức dao động ngẫu nhiên bình thường"
+            else -> "Lệch hơi nhiều, nhưng với ít phiên vẫn thường chỉ là may rủi"
+        }
         info.text = "20 phiên gần nhất:\n${if (recent.isEmpty()) "(trống)" else recent}\n\n" +
             "Chuỗi hiện tại: $lastName ×$streak\n" +
             "Tài $t (${t * 100 / total}%) | Xỉu $x (${x * 100 / total}%)\n\n" +
-            "Chỉ thống kê quá khứ, không dự đoán phiên sau."
+            "PHÂN TÍCH\n" +
+            "Bệt dài nhất: Tài $maxT | Xỉu $maxX\n" +
+            "Tỉ lệ đổi chiều (1-1): $flipPct%\n" +
+            "10 phiên gần nhất: Tài $t10 - Xỉu ${last10.size - t10}\n" +
+            "$verdict\n\n" +
+            "Xác suất phiên tới: Tài 50% - Xỉu 50%\n" +
+            "(mỗi phiên độc lập, quá khứ không đổi được con số này)"
     }
 
     override fun onDestroy() {
