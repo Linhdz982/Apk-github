@@ -7,7 +7,11 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.*
 import android.widget.*
 
@@ -19,6 +23,9 @@ class OverlayService : Service() {
     private lateinit var panel: LinearLayout
     private lateinit var info: TextView
     private lateinit var guess: TextView
+    private lateinit var popup: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private var longPressed = false
     private lateinit var params: WindowManager.LayoutParams
     private val history = ArrayList<Char>() // 'T' = Tài, 'X' = Xỉu
 
@@ -77,7 +84,14 @@ class OverlayService : Service() {
         })
         row2.addView(guess)
         panel.addView(row2)
+        popup = TextView(this).apply {
+            visibility = View.GONE
+            setTextColor(Color.WHITE); textSize = 14f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xE6D32F2F.toInt()) }
+        }
         root.addView(bubble)
+        root.addView(popup)
         root.addView(panel)
 
         params = WindowManager.LayoutParams(
@@ -90,14 +104,28 @@ class OverlayService : Service() {
         var sx = 0; var sy = 0; var tx = 0f; var ty = 0f; var moved = false
         bubble.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sx = params.x; sy = params.y; tx = e.rawX; ty = e.rawY; moved = false }
+                MotionEvent.ACTION_DOWN -> {
+                    sx = params.x; sy = params.y; tx = e.rawX; ty = e.rawY; moved = false; longPressed = false
+                    handler.postDelayed({
+                        if (!moved) {
+                            longPressed = true
+                            vibrate()
+                            history.clear()
+                            prefs.getString("h", "")!!.forEach { history.add(it) }
+                            popup.text = suggestion()
+                            popup.visibility = View.VISIBLE
+                            handler.postDelayed({ popup.visibility = View.GONE }, 5000)
+                        }
+                    }, 500)
+                }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (e.rawX - tx).toInt(); val dy = (e.rawY - ty).toInt()
-                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) moved = true
+                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { moved = true; handler.removeCallbacksAndMessages(null) }
                     params.x = sx + dx; params.y = sy + dy
                     wm.updateViewLayout(root, params)
                 }
-                MotionEvent.ACTION_UP -> if (!moved) {
+                MotionEvent.ACTION_UP -> if (!moved && !longPressed) {
+                    handler.removeCallbacksAndMessages(null)
                     history.clear()
                     prefs.getString("h", "")!!.forEach { history.add(it) }
                     refresh()
@@ -109,21 +137,35 @@ class OverlayService : Service() {
         wm.addView(root, params)
     }
 
+    @Suppress("DEPRECATION")
+    private fun vibrate() {
+        val v = getSystemService(VIBRATOR_SERVICE) as Vibrator
+        v.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
     private fun add(c: Char) { history.add(c); if (history.size > 500) history.removeAt(0); save() }
     private fun save() { prefs.edit().putString("h", history.joinToString("")).apply() }
 
-    private fun updateGuess() {
-        val n = history.size
+    private fun suggestion(): String {
+        val last10 = history.takeLast(10)
+        val n = last10.size
+        if (n == 0) return "Chưa có dữ liệu"
+        val t10 = last10.count { it == 'T' }
+        val x10 = n - t10
         val g: String
         val how: String
-        if (n >= 3 && history[n - 1] == history[n - 2] && history[n - 2] == history[n - 3]) {
-            g = if (history[n - 1] == 'T') "TÀI" else "XỈU"; how = "theo bệt"
-        } else if (n >= 1) {
-            g = if (history[n - 1] == 'T') "XỈU" else "TÀI"; how = "theo 1-1"
+        if (n >= 3 && last10[n - 1] == last10[n - 2] && last10[n - 2] == last10[n - 3]) {
+            g = if (last10[n - 1] == 'T') "TÀI" else "XỈU"; how = "đang bệt"
+        } else if (t10 != x10 && n >= 6) {
+            g = if (t10 < x10) "TÀI" else "XỈU"; how = "bù bên ít hơn"
         } else {
-            g = if (kotlin.random.Random.nextBoolean()) "TÀI" else "XỈU"; how = "ngẫu nhiên"
+            g = if (last10[n - 1] == 'T') "XỈU" else "TÀI"; how = "theo 1-1"
         }
-        guess.text = "Gợi ý phiên tới ($how): $g\n(Chỉ để vui, vẫn 50/50)"
+        return "$g ($how)\n10 phiên: Tài $t10 - Xỉu $x10"
+    }
+
+    private fun updateGuess() {
+        guess.text = "Gợi ý: " + suggestion() + "\n(Chỉ để vui, vẫn 50/50)"
     }
 
     private fun refresh() {
