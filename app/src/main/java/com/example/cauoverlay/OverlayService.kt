@@ -74,8 +74,17 @@ class OverlayService : Service() {
         row2.addView(Button(this).apply {
             text = "Đoán vui"; textSize = 12f
             setOnClickListener {
-                val g = if (kotlin.random.Random.nextBoolean()) "TÀI" else "XỈU"
-                guess.text = "Đoán ngẫu nhiên: $g (50/50, không có độ chính xác)"
+                val n = history.size
+                val g: String
+                val how: String
+                if (n >= 3 && history[n - 1] == history[n - 2] && history[n - 2] == history[n - 3]) {
+                    g = if (history[n - 1] == 'T') "TÀI" else "XỈU"; how = "theo bệt"
+                } else if (n >= 1) {
+                    g = if (history[n - 1] == 'T') "XỈU" else "TÀI"; how = "theo 1-1"
+                } else {
+                    g = if (kotlin.random.Random.nextBoolean()) "TÀI" else "XỈU"; how = "ngẫu nhiên"
+                }
+                guess.text = "Gợi ý ($how): $g\n(Chỉ để vui, vẫn 50/50)"
             }
         })
         row2.addView(guess)
@@ -101,6 +110,9 @@ class OverlayService : Service() {
                     wm.updateViewLayout(root, params)
                 }
                 MotionEvent.ACTION_UP -> if (!moved) {
+                    history.clear()
+                    prefs.getString("h", "")!!.forEach { history.add(it) }
+                    refresh()
                     panel.visibility = if (panel.visibility == View.GONE) View.VISIBLE else View.GONE
                 }
             }

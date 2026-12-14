@@ -29,6 +29,18 @@ class MainActivity : Activity() {
                     Uri.parse("package:$packageName")))
             }
         })
+        val et = android.widget.EditText(this).apply {
+            hint = "Nhập lịch sử, cũ -> mới. Ví dụ: T X X T T X T X X T"
+        }
+        layout.addView(et)
+        layout.addView(Button(this).apply {
+            text = "Lưu lịch sử (T = Tài, X = Xỉu)"
+            setOnClickListener {
+                val h = et.text.toString().uppercase().filter { it == 'T' || it == 'X' }
+                getSharedPreferences("cau", MODE_PRIVATE).edit().putString("h", h).apply()
+                Toast.makeText(this@MainActivity, "Đã lưu ${h.length} phiên", Toast.LENGTH_SHORT).show()
+            }
+        })
         layout.addView(Button(this).apply {
             text = "Bật bong bóng"
             setOnClickListener {
